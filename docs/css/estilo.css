@@ -33,6 +33,7 @@
   --abrolho-escuro: #070908;
   --luz-peixe: #e8f1ff;
   --alarme: #c41a1a;
+  --abducao: #8dff6a;
   --pipboy: #3cff6a;
   --arco-1: #ff6b8a;
   --arco-2: #ffb347;
@@ -106,6 +107,7 @@ body::after {
 .borboleta-solta:active, .borboleta-alvo:active { transform: scale(0.9); }
 .borboleta-solta:focus-visible, .borboleta-alvo:focus-visible { outline: 1px solid var(--claro); outline-offset: 2px; }
 .borboleta-solta.coletada { opacity: 0.35; }
+.borboleta-espaco { position: absolute; left: 0; width: 1px; height: 1px; pointer-events: none; }
 .com-borboleta { position: relative; display: block; width: fit-content; max-width: 100%; }
 .letra-revelada {
   position: absolute;
@@ -477,7 +479,6 @@ a:focus-visible { outline: 1px solid var(--claro); outline-offset: 3px; }
 .tecla-esquerda { grid-area: 2 / 1; }
 .tecla-direita { grid-area: 2 / 3; }
 .tecla-baixo { grid-area: 3 / 2; }
-.tecla-a { grid-area: 3 / 3; border-color: var(--fraco-2); }
 .curado .pauta .casa { color: var(--branco); border-bottom-color: var(--branco); }
 .teclas.sobre-ocarina { display: block; position: relative; width: min(100%, 22rem); }
 .ocarina-img { display: block; width: 100%; height: auto; }
@@ -599,6 +600,11 @@ a:focus-visible { outline: 1px solid var(--claro); outline-offset: 3px; }
 .ceu-efeito { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
 .ceu-efeito.ef-alarme { background: var(--alarme); animation: alarme 0.56s steps(2, jump-none) 5; }
 @keyframes alarme { from { opacity: 0; } to { opacity: 0.32; } }
+.ceu-efeito.ef-zibzib { /* raio de abdução descendo do alto */
+  background: linear-gradient(to right, transparent 38%, var(--abducao) 46% 54%, transparent 62%);
+  animation: abducao 3s ease-in-out forwards;
+}
+@keyframes abducao { 0% { opacity: 0; } 25%, 75% { opacity: 0.35; } 100% { opacity: 0; } }
 .ceu-efeito.ef-grave { /* o escuro e as luzes dos peixes chegando */
   background:
     radial-gradient(circle at 42% 50%, var(--luz-peixe) 0 0.25rem, transparent 0.9rem),

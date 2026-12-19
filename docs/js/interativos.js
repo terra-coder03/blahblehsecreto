@@ -119,7 +119,7 @@
   INTERATIVOS.ocarina = function (cfg, api) {
     var BOTOES = [
       ['cima', '↑', 587.33], ['esquerda', '←', 493.88], ['direita', '→', 440.0],
-      ['baixo', '↓', 349.23], ['a', 'A', 293.66],
+      ['baixo', '↓', 349.23],
     ];
     var tamanho = cfg.tamanho || 6;
     var raiz = api.el('div', 'ocarina');
@@ -171,7 +171,7 @@
     BOTOES.forEach(function (b, i) {
       var bt = api.el('button', 'tecla tecla-' + b[0], b[1]);
       bt.type = 'button';
-      bt.setAttribute('aria-label', b[0] === 'a' ? 'botão A' : b[0]);
+      bt.setAttribute('aria-label', b[0]);
       if (instr && cfg.furos) {
         bt.style.left = cfg.furos[i][0] * 100 + '%';
         bt.style.top = cfg.furos[i][1] * 100 + '%';
@@ -392,15 +392,21 @@
         return;
       }
       if (p.som === 'geiger') ceu.classList.add('ef-pipboy');
-      efeito.classList.add('ef-' + p.som); // alarme: vermelho; grave: luzes no escuro; festa: arco-íris
+      efeito.classList.add('ef-' + p.som); // alarme: vermelho; grave: luzes no escuro; festa: arco-íris; zibzib: raio de abdução
       fimEfeito = setTimeout(function () {
         efeito.className = 'ceu-efeito';
         ceu.classList.remove('ef-pipboy');
       }, 3000);
     }
 
+    var audioPlaneta = null;
     function abrir(p, pl) {
-      (EFEITOS[p.som] || EFEITOS.bip)();
+      var proprio = api.midia[p.som]; // um áudio de verdade (ex.: zibzib) em vez de um som gerado
+      if (proprio && proprio.url) {
+        if (audioPlaneta) audioPlaneta.pause();
+        audioPlaneta = new Audio(proprio.url);
+        audioPlaneta.play().catch(function () { /* sem som, segue */ });
+      } else (EFEITOS[p.som] || EFEITOS.bip)();
       easterEgg(p, pl);
       if (!p.nome && !p.texto) return;
       cartao.textContent = '';

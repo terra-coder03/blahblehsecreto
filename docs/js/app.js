@@ -382,6 +382,7 @@
   function letrasSalvas() {
     try { return JSON.parse(localStorage.getItem(LETRAS)) || {}; } catch (e) { return {}; } // modo privado: não guarda
   }
+  var naFaseDaFaixa = false;
   function desenharFaixa() {
     if (!D.bb || !D.bb.length) return;
     var salvas = letrasSalvas(), n = Object.keys(salvas).length, pos = 0, total = 0;
@@ -390,7 +391,7 @@
       faixa.setAttribute('aria-label', 'letras das borboletas');
       document.body.appendChild(faixa);
     }
-    faixa.hidden = n === 0 || conteudo.classList.contains('final');
+    faixa.hidden = !naFaseDaFaixa; // as letras juntas só aparecem na fase do Life is Strange
     faixa.textContent = '';
     D.bb.forEach(function (tam) {
       var palavra = el('span', 'faixa-palavra');
@@ -498,7 +499,7 @@
     conteudo.classList.add('fechado');
     await esperar(170);
     conteudo.textContent = '';
-    document.querySelectorAll('.borboleta-solta, .letra-revelada').forEach(function (n) { n.remove(); });
+    document.querySelectorAll('.borboleta-solta, .borboleta-espaco, .letra-revelada').forEach(function (n) { n.remove(); });
     preencher();
     desenharFaixa();
     window.scrollTo(0, 0);
@@ -513,6 +514,7 @@
     var midias = c.tipo === 'fase' ? await prepararMidia(c.midia || [], lido.chave, !!c.icone || !!c.pecas) : [];
     for (var d of c.dica || []) if (typeof d === 'object') d.url = await urlDaMidia(d, lido.chave);
     if (c.borboleta && c.borboleta.src) c.borboleta.url = await urlDaMidia(c.borboleta, lido.chave);
+    naFaseDaFaixa = !!(c.interativo && c.interativo.tipo === 'escolha');
     if (c.borboleta && c.borboleta.imagem && midias[0]) midias[0] = comBorboleta(midias[0], c.borboleta);
     var midiaInt = {};
     var mi = (c.interativo && c.interativo.midia) || {};
@@ -549,6 +551,10 @@
         b.style.left = c.borboleta.x * 100 + '%';
         b.style.top = 'calc(' + c.borboleta.y + ' * 100svh)';
         document.body.appendChild(b);
+        // espaço abaixo dela: no fim da página, o toque cairia na barra do navegador do celular
+        var espaco = el('div', 'borboleta-espaco');
+        espaco.style.top = 'calc(' + c.borboleta.y + ' * 100svh + 9rem)';
+        document.body.appendChild(espaco);
       }
     });
     // no celular, focar abre o teclado e esconde a imagem: só foca com mouse
