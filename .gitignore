@@ -1,0 +1,4 @@
+# Só o site gerado (docs/) vai para o GitHub. Todo o resto fica só no seu PC.
+/*
+!/docs/
+!/.gitignore
