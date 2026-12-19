@@ -287,76 +287,84 @@
       if (chiado) chiado.gain.setTargetAtTime(0.045 * (1 - sinal), audio.currentTime, 0.08);
     }
 
-    // ---- arrastar o céu
-    var px = 0, py = 0, iniciado = false, toque = null;
-    function limitar() {
-      var r = ceu.getBoundingClientRect();
-      px = Math.min(0, Math.max(r.width - r.width * W, px));
-      py = Math.min(0, Math.max(r.height - r.height * H, py));
-      mundo.style.transform = 'translate3d(' + px + 'px,' + py + 'px,0)';
+    // ---- olhar em volta. A posição é guardada como o centro da vista, em fração do céu,
+    // para não desalinhar quando a altura da tela muda (barra do navegador no celular).
+    var vx = 0.5, vy = 0.5, toque = null;
+    function medida() { return ceu.getBoundingClientRect(); }
+    function aplicar() {
+      var r = medida();
+      if (!r.width) return;
+      vx = Math.min(1 - 0.5 / W, Math.max(0.5 / W, vx)); // não deixa a vista sair do céu
+      vy = Math.min(1 - 0.5 / H, Math.max(0.5 / H, vy));
+      var x = r.width / 2 - vx * r.width * W, y = r.height / 2 - vy * r.height * H;
+      mundo.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
       // a lua quântica: saiu de vista, muda de lugar (para um ponto fora da tela)
       quanticas.forEach(function (q) {
         var b = q.el.getBoundingClientRect();
         var aVista = b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom;
-        if (q.visto && !aVista) mudarDeLugar(q.el, r);
+        if (q.visto && !aVista) mudarDeLugar(q.el);
         q.visto = aVista;
       });
       if (!alvo) return;
-      // centro da tela, em coordenadas do mundo; distância medida em larguras de tela
-      var cx = (r.width / 2 - px) / r.width, cy = (r.height / 2 - py) / r.width;
-      var dx = cx - alvo.p.x * W, dy = cy - alvo.p.y * H * r.height / r.width;
-      var dist = Math.sqrt(dx * dx + dy * dy);
-      sinal = Math.pow(Math.max(0, 1 - dist / ALCANCE), 2.2);
+      // distância do centro da vista até o alvo, em larguras de tela
+      var dx = (vx - alvo.p.x) * W, dy = (vy - alvo.p.y) * H * r.height / r.width;
+      sinal = Math.pow(Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / ALCANCE), 2.2);
       mira.style.setProperty('--sinal', sinal.toFixed(3));
       ouvir();
     }
-    function mudarDeLugar(el, r) { // para um ponto do céu fora da tela
-      for (var n = 0; n < 20; n++) {
+    function mudarDeLugar(el) { // para um ponto do céu longe da vista
+      for (var n = 0; n < 30; n++) {
         var nx = 0.08 + Math.random() * 0.84, ny = 0.08 + Math.random() * 0.84;
-        var sx = nx * r.width * W + px, sy = ny * r.height * H + py; // onde cairia na tela
-        if (sx < -r.width * 0.2 || sx > r.width * 1.2 || sy < -r.height * 0.2 || sy > r.height * 1.2) break;
+        if (Math.abs(nx - vx) * W > 0.8 || Math.abs(ny - vy) * H > 0.8) break;
       }
       el.style.left = nx * 100 + '%';
       el.style.top = ny * 100 + '%';
     }
-
-    function comecar() {
-      if (iniciado) return;
-      var r = ceu.getBoundingClientRect();
-      if (!r.width) return;
-      iniciado = true;
-      px = -(r.width * W - r.width) / 2; // começa no meio do céu
-      py = -(r.height * H - r.height) / 2;
-      limitar();
+    function mover(dxPx, dyPx) {
+      var r = medida();
+      vx -= dxPx / (r.width * W);
+      vy -= dyPx / (r.height * H);
+      aplicar();
     }
-    requestAnimationFrame(comecar);
-    ceu.addEventListener('pointerdown', function (ev) {
-      comecar();
+    function acordar() {
       ligarSom();
       aviso.style.visibility = 'hidden'; // sem pular o layout
-      toque = { x: ev.clientX, y: ev.clientY, px: px, py: py };
+    }
+    new ResizeObserver(aplicar).observe(ceu); // primeira medida e cada mudança de tamanho
+    ceu.addEventListener('dragstart', function (ev) { ev.preventDefault(); }); // imagens não "saem" arrastadas
+    ceu.addEventListener('pointerdown', function (ev) {
+      if (ev.button > 0) return;
+      acordar();
+      toque = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
       arrastou = false;
     });
     ceu.addEventListener('pointermove', function (ev) {
-      if (!toque) return;
+      if (!toque || ev.pointerId !== toque.id) return;
       var dx = ev.clientX - toque.x, dy = ev.clientY - toque.y;
-      if (Math.abs(dx) + Math.abs(dy) > 6) arrastou = true;
-      px = toque.px + dx;
-      py = toque.py + dy;
-      limitar();
+      if (!arrastou && Math.abs(dx) + Math.abs(dy) < 6) return; // ainda é um toque, não um arrasto
+      if (!arrastou) {
+        arrastou = true;
+        cartao.hidden = true;
+        try { ceu.setPointerCapture(ev.pointerId); } catch (e) { /* segue sem captura */ } // só agora: senão rouba o clique dos planetas
+      }
+      toque.x = ev.clientX;
+      toque.y = ev.clientY;
+      mover(dx, dy);
     });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
+    ['pointerup', 'pointercancel'].forEach(function (t) {
       ceu.addEventListener(t, function () { toque = null; });
     });
+    ceu.addEventListener('wheel', function (ev) { // computador: rodinha ou trackpad também olham em volta
+      ev.preventDefault();
+      acordar();
+      mover(-ev.deltaX, -ev.deltaY);
+    }, { passive: false });
     ceu.addEventListener('keydown', function (ev) {
       var passo = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[ev.key];
       if (!passo) return;
       ev.preventDefault();
-      comecar();
-      ligarSom();
-      px += passo[0];
-      py += passo[1];
-      limitar();
+      acordar();
+      mover(passo[0], passo[1]);
     });
 
     // ---- planetas
@@ -373,7 +381,7 @@
       if (p.som === 'brilho') { // a lua: some enquanto ela olha
         pl.classList.add('ef-some');
         fimEfeito = setTimeout(function () {
-          mudarDeLugar(pl, ceu.getBoundingClientRect());
+          mudarDeLugar(pl);
           pl.classList.remove('ef-some');
         }, 1300);
         return;
@@ -443,7 +451,7 @@
     var log = api.el('div', 'terminal-log');
     log.setAttribute('aria-live', 'polite');
     raiz.appendChild(log);
-    var tentativas, bloqueado;
+    var tentativas, bloqueado, rodada = 0, fim = false; // várias senhas seguidas; no fim, a resposta
 
     function lixo(n) {
       var s = '';
@@ -455,8 +463,9 @@
       while (log.childNodes.length > 6) log.removeChild(log.firstChild);
     }
     function desenharTopo() {
-      topo.textContent = 'ROBCO INDUSTRIES (TM) TERMLINK PROTOCOL\nENTER PASSWORD NOW\n\n' +
-        tentativas + ' ATTEMPT(S) LEFT: ' + new Array(tentativas + 1).join('\u25A0 ');
+      topo.textContent = 'ROBCO INDUSTRIES (TM) TERMLINK PROTOCOL\n' +
+        (fim ? 'ACCESS GRANTED' : 'ENTER PASSWORD ' + (rodada + 1) + '/' + cfg.rodadas.length) + '\n\n' +
+        (fim ? '' : tentativas + ' ATTEMPT(S) LEFT: ' + new Array(tentativas + 1).join('\u25A0 '));
     }
 
     function montar() {
@@ -465,7 +474,7 @@
       corpo.textContent = '';
       log.textContent = '';
       desenharTopo();
-      var palavras = cfg.palavras.slice().sort(function () { return Math.random() - 0.5; });
+      var palavras = cfg.rodadas[rodada].palavras.slice().sort(function () { return Math.random() - 0.5; });
       var linhas = palavras.length + 4;
       var comPalavra = {};
       while (Object.keys(comPalavra).length < palavras.length) comPalavra[Math.floor(Math.random() * linhas)] = 1;
@@ -492,15 +501,23 @@
 
     async function escolher(w) {
       if (bloqueado) return;
-      if (cfg.parecido[w] === w.length) {
+      var parecido = cfg.rodadas[rodada].parecido;
+      if (parecido[w] === w.length) {
         bloqueado = true;
         escrever([w, 'Exact match!', 'Please wait while system is accessed.']);
-        if (await api.tentar(w, function () { return pausa(900); })) return;
-        bloqueado = false;
+        await pausa(1100);
+        rodada++;
+        if (rodada < cfg.rodadas.length) return montar();
+        fim = true; // a última senha: o terminal entrega a resposta para a caixa
+        corpo.textContent = '';
+        log.textContent = '';
+        desenharTopo();
+        escrever(['PASSWORD FILE DECRYPTED:', cfg.fim.toUpperCase()]);
+        return;
       }
       tentativas--;
       desenharTopo();
-      escrever([w, 'Entry denied.', 'Likeness=' + cfg.parecido[w]]);
+      escrever([w, 'Entry denied.', 'Likeness=' + parecido[w]]);
       if (tentativas > 0) return;
       bloqueado = true;
       api.errar();
@@ -510,90 +527,6 @@
     }
 
     montar();
-    return raiz;
-  };
-
-  /* ------------------------------------------------ controle ---- */
-  // Repetir a sequência de cores revela a pergunta e as dicas, uma por vez.
-  INTERATIVOS.controle = function (cfg, api) {
-    var SONS = { a: 392, b: 523.25, x: 329.63, y: 659.25 };
-    var seq = (cfg.sequencia || '').toLowerCase().split(/\s+/).filter(Boolean);
-    var raiz = api.el('div', 'controle');
-    var botoes = api.el('div', 'botoes-xbox');
-    var mapa = {};
-    ['y', 'x', 'b', 'a'].forEach(function (k) {
-      var bt = api.el('button', 'xbox xbox-' + k, k.toUpperCase());
-      bt.type = 'button';
-      bt.addEventListener('click', function () { apertar(k); });
-      mapa[k] = bt;
-      botoes.appendChild(bt);
-    });
-    var ver = api.el('button', 'xbox-ver', 'ver a sequência');
-    ver.type = 'button';
-    var revelado = api.el('div', 'controle-revelado');
-    revelado.hidden = true;
-    raiz.appendChild(botoes);
-    raiz.appendChild(ver);
-    raiz.appendChild(revelado);
-
-    // rodadas como no Genius: mostra as primeiras N cores, ela repete, N cresce até a sequência inteira
-    var comeco = Math.min(cfg.comeco || 3, seq.length);
-    var rodada = comeco, feitas = [], mostrando = false, timers = [];
-    var placar = api.el('p', 'controle-placar');
-    placar.setAttribute('aria-live', 'polite');
-    raiz.insertBefore(placar, revelado);
-    function contar() {
-      placar.textContent = 'rodada ' + (rodada - comeco + 1) + ' de ' + (seq.length - comeco + 1);
-    }
-
-    async function acender(k, ms) {
-      mapa[k].classList.add('aceso');
-      nota(SONS[k], ms / 1000);
-      await pausa(ms);
-      mapa[k].classList.remove('aceso');
-    }
-    async function mostrar() {
-      if (mostrando) return;
-      mostrando = true;
-      feitas = [];
-      contar();
-      var ms = Math.max(240, 460 - (rodada - comeco) * 40); // cada rodada um pouco mais rápida
-      for (var i = 0; i < rodada; i++) {
-        await acender(seq[i], ms);
-        await pausa(150);
-      }
-      mostrando = false;
-    }
-    ver.addEventListener('click', mostrar);
-
-    async function apertar(k) {
-      if (mostrando || !revelado.hidden) return;
-      acender(k, 200);
-      feitas.push(k);
-      if (feitas[feitas.length - 1] !== seq[feitas.length - 1]) {
-        feitas = [];
-        rodada = comeco; // errou: volta para a primeira rodada
-        tremer(botoes);
-        api.errar();
-        placar.textContent = 'de novo, do começo.';
-        return;
-      }
-      if (feitas.length < rodada) return;
-      if (rodada === seq.length) { placar.textContent = ''; return revelar(); }
-      rodada++;
-      await pausa(700);
-      mostrar();
-    }
-
-    function revelar() {
-      revelado.hidden = false;
-      raiz.classList.add('feito');
-      revelado.appendChild(api.el('p', 'controle-pergunta', cfg.pergunta || ''));
-      (cfg.dicas || []).forEach(function (d, i) {
-        timers.push(setTimeout(function () { revelado.appendChild(api.el('p', 'controle-dica', d)); }, (i + 1) * (cfg.intervalo || 12) * 1000));
-      });
-    }
-    api.aoSair(function () { timers.forEach(clearTimeout); });
     return raiz;
   };
 

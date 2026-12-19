@@ -180,6 +180,7 @@
     var liberado = false;
     function revelar() {
       liberado = true;
+      desenharTempo(c); // a escolha do #18 acabou de liberar o voltar/avançar
       travados.forEach(function (n) { n.hidden = false; });
       if (travados.indexOf(form) >= 0 && window.matchMedia('(pointer: fine)').matches) input.focus();
     }
@@ -444,9 +445,50 @@
     caixa.appendChild(bt);
     return caixa;
   }
-  // ?reset: apaga as letras e a escolha do #18 (para testar de novo)
+  /* ---------- voltar/avançar no tempo: depois da escolha do #18 ---------- */
+
+  var CAMINHO = 'enigma-caminho', ESCOLHA = 'enigma-escolha';
+  var tempo = null;
+  function caminho() {
+    try { return JSON.parse(localStorage.getItem(CAMINHO)) || []; } catch (e) { return []; }
+  }
+  function lembrar(n) { // guarda o endereço de cada página por onde ela passou
+    if (typeof n !== 'number') return;
+    var c = caminho();
+    c[n] = slugDe(respostaDoEndereco());
+    try { localStorage.setItem(CAMINHO, JSON.stringify(c)); } catch (e) { /* modo privado */ }
+  }
+  function irParaSlug(slug) {
+    history.pushState(null, '', new URL(slug, BASE));
+    rotear();
+  }
+  function botaoTempo(rotulo, desenho, slug) {
+    var bt = el('button', 'tempo-botao');
+    bt.type = 'button';
+    bt.setAttribute('aria-label', rotulo);
+    bt.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + desenho + '</svg>';
+    if (slug == null) bt.disabled = true;
+    else bt.addEventListener('click', function () { irParaSlug(slug); });
+    return bt;
+  }
+  function desenharTempo(c) {
+    if (tempo) tempo.remove();
+    tempo = null;
+    var escolheu = false;
+    try { escolheu = !!localStorage.getItem(ESCOLHA); } catch (e) { /* idem */ }
+    if (!escolheu || c.tipo === 'final' || typeof c.n !== 'number') return;
+    var cam = caminho();
+    var antes = c.n === 0 ? null : (c.n === 1 ? '' : cam[c.n - 1]); // a página 0 é o endereço vazio
+    tempo = el('nav', 'tempo');
+    tempo.setAttribute('aria-label', 'voltar e avançar no tempo');
+    tempo.appendChild(botaoTempo('voltar uma fase', '<path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z"/>', antes));
+    tempo.appendChild(botaoTempo('avançar uma fase', '<path d="m13 6 7 6-7 6zM4 6l7 6-7 6z"/>', cam[c.n + 1]));
+    document.body.appendChild(tempo);
+  }
+
+  // ?reset: apaga as letras, a escolha do #18 e o caminho (para testar de novo)
   if (/[?&]reset\b/.test(location.search)) {
-    try { localStorage.removeItem(LETRAS); localStorage.removeItem('enigma-escolha'); } catch (e) { /* nada a apagar */ }
+    try { [LETRAS, ESCOLHA, CAMINHO].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* nada a apagar */ }
     history.replaceState(null, '', location.pathname + location.hash);
   }
 
@@ -478,6 +520,8 @@
     saidas.splice(0).forEach(function (fn) { try { fn(); } catch (_) {} });
     antigas.forEach(function (u) { URL.revokeObjectURL(u); });
 
+    lembrar(c.n);
+    desenharTempo(c);
     if (c.tipo === 'final') {
       var fim = montarFinal(c);
       await trocar(function () {
