@@ -27,6 +27,7 @@
     canais: ['canais de cor', '<circle cx="9" cy="9" r="5"/><circle cx="15" cy="9" r="5"/><circle cx="12" cy="15" r="5"/>'],
     frames: ['quadros', '<rect x="3" y="5" width="18" height="14"/><path d="M8 5v14M16 5v14M3 9h2M3 15h2M19 9h2M19 15h2"/>'],
     zoom: ['zoom', '<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M8 10h4M10 8v4"/>'],
+    baixar: ['baixar', '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'],
   };
 
   /* ---------- cripto ---------- */
@@ -99,7 +100,7 @@
         if (baixavel) {
           var a = document.createElement('a');
           a.href = url;
-          a.download = 'imagem-' + (i + 1) + '.' + (EXT[m.mime] || 'png');
+          a.download = (m.baixarComo || 'imagem-' + (i + 1)) + '.' + (EXT[m.mime] || 'png');
           a.className = 'baixar';
           a.title = 'baixar a imagem original';
           a.appendChild(el);
@@ -167,7 +168,7 @@
     if (c.nome) frag.appendChild(el('h1', 'nome', c.nome));
 
     if (midias.length) {
-      var caixa = el('div', 'midia');
+      var caixa = el('div', c.pecas ? 'midia pecas' : 'midia');
       midias.forEach(function (m) { caixa.appendChild(m); });
       frag.appendChild(caixa);
     }
@@ -191,6 +192,8 @@
         errar: function () { contarErro(); },
         aoSair: function (fn) { saidas.push(fn); },
         revelar: revelar,
+        coletar: coletar, // (elemento, letra, posição): a borboleta de dentro da mecânica
+        consequencia: tocarConsequencia,
         // antes: animação opcional entre o acerto e a troca de página
         tentar: async function (bruta, antes) {
           var r = normalizar(bruta);
@@ -272,7 +275,13 @@
 
     function revelarDica() {
       var p = el('div', 'dica');
-      p.innerHTML = c.dica[dicasVistas++];
+      var d = c.dica[dicasVistas++];
+      if (typeof d === 'object') {
+        var im = el('img');
+        im.src = d.url;
+        im.alt = d.alt;
+        p.appendChild(im);
+      } else p.innerHTML = d;
       lista.appendChild(p);
       mais.hidden = dicasVistas >= c.dica.length;
     }
@@ -348,16 +357,97 @@
       codigo.appendChild(s);
       return s;
     });
+    var frag = document.createDocumentFragment();
+    frag.appendChild(codigo);
+    var msg = c.mensagem ? el('p', 'final-msg', c.mensagem) : null;
+    if (msg) frag.appendChild(msg);
     return {
-      frag: codigo,
+      frag: frag,
       animar: async function () {
         await esperar(1500);
         for (var j = 0; j < digitos.length; j++) {
           digitos[j].classList.add('on');
           await esperar(1400);
         }
+        if (msg) msg.classList.add('on');
       },
     };
+  }
+
+  /* ---------- borboletas: cada uma revela uma letra; a faixa junta as letras ---------- */
+
+  var LETRAS = 'enigma-letras';
+  var faixa = null, somBorboleta = null;
+  function letrasSalvas() {
+    try { return JSON.parse(localStorage.getItem(LETRAS)) || {}; } catch (e) { return {}; } // modo privado: não guarda
+  }
+  function desenharFaixa() {
+    if (!D.bb || !D.bb.length) return;
+    var salvas = letrasSalvas(), n = Object.keys(salvas).length, pos = 0, total = 0;
+    if (!faixa) {
+      faixa = el('div', 'faixa');
+      faixa.setAttribute('aria-label', 'letras das borboletas');
+      document.body.appendChild(faixa);
+    }
+    faixa.hidden = n === 0 || conteudo.classList.contains('final');
+    faixa.textContent = '';
+    D.bb.forEach(function (tam) {
+      var palavra = el('span', 'faixa-palavra');
+      for (var i = 0; i < tam; i++, pos++) palavra.appendChild(el('span', 'faixa-letra', salvas[pos] ? salvas[pos].toUpperCase() : ''));
+      faixa.appendChild(palavra);
+      total += tam;
+    });
+    faixa.classList.toggle('completa', n >= total);
+  }
+  function tocarConsequencia() {
+    try {
+      somBorboleta = somBorboleta || new Audio(new URL('som.mp3', BASE));
+      somBorboleta.currentTime = 0;
+      somBorboleta.play().catch(function () {});
+    } catch (e) { /* sem som, segue */ }
+  }
+  function coletar(alvo, letra, pos) {
+    var salvas = letrasSalvas(), nova = !salvas[pos];
+    salvas[pos] = letra;
+    try { localStorage.setItem(LETRAS, JSON.stringify(salvas)); } catch (e) { /* idem */ }
+    if (nova) tocarConsequencia();
+    alvo.classList.add('coletada');
+    var r = alvo.getBoundingClientRect();
+    var l = el('span', 'letra-revelada', letra.toUpperCase());
+    l.setAttribute('aria-live', 'polite');
+    l.style.left = r.left + r.width / 2 + window.scrollX + 'px';
+    l.style.top = r.top + window.scrollY + 'px';
+    document.body.appendChild(l);
+    setTimeout(function () { l.remove(); }, 2800);
+    desenharFaixa();
+    if (nova) { faixa.classList.remove('pulso'); void faixa.offsetWidth; faixa.classList.add('pulso'); }
+  }
+  function botaoBorboleta(classe, b) {
+    var bt = el('button', classe);
+    bt.type = 'button';
+    bt.setAttribute('aria-label', 'uma borboleta');
+    if (letrasSalvas()[b.pos]) bt.classList.add('coletada');
+    bt.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      coletar(bt, b.letra, b.pos);
+    });
+    return bt;
+  }
+  // borboleta desenhada na imagem: um botão por cima, no mesmo lugar
+  function comBorboleta(midia, b) {
+    var caixa = el('span', 'com-borboleta');
+    caixa.appendChild(midia);
+    var bt = botaoBorboleta('borboleta-alvo', b);
+    bt.style.left = b.x * 100 + '%';
+    bt.style.top = b.y * 100 + '%';
+    caixa.appendChild(bt);
+    return caixa;
+  }
+  // ?reset: apaga as letras e a escolha do #18 (para testar de novo)
+  if (/[?&]reset\b/.test(location.search)) {
+    try { localStorage.removeItem(LETRAS); localStorage.removeItem('enigma-escolha'); } catch (e) { /* nada a apagar */ }
+    history.replaceState(null, '', location.pathname + location.hash);
   }
 
   /* ---------- troca de página: máscara fecha, troca, máscara abre ---------- */
@@ -366,7 +456,9 @@
     conteudo.classList.add('fechado');
     await esperar(170);
     conteudo.textContent = '';
+    document.querySelectorAll('.borboleta-solta, .letra-revelada').forEach(function (n) { n.remove(); });
     preencher();
+    desenharFaixa();
     window.scrollTo(0, 0);
     void conteudo.offsetWidth;
     conteudo.classList.remove('fechado');
@@ -376,7 +468,10 @@
     var c = lido.c;
     var antigas = urlsAtuais;
     urlsAtuais = [];
-    var midias = c.tipo === 'fase' ? await prepararMidia(c.midia || [], lido.chave, !!c.icone) : [];
+    var midias = c.tipo === 'fase' ? await prepararMidia(c.midia || [], lido.chave, !!c.icone || !!c.pecas) : [];
+    for (var d of c.dica || []) if (typeof d === 'object') d.url = await urlDaMidia(d, lido.chave);
+    if (c.borboleta && c.borboleta.src) c.borboleta.url = await urlDaMidia(c.borboleta, lido.chave);
+    if (c.borboleta && c.borboleta.imagem && midias[0]) midias[0] = comBorboleta(midias[0], c.borboleta);
     var midiaInt = {};
     var mi = (c.interativo && c.interativo.midia) || {};
     for (var k in mi) midiaInt[k] = { url: await urlDaMidia(mi[k], lido.chave), tipo: mi[k].tipo, alt: mi[k].alt || '' };
@@ -400,6 +495,17 @@
       aplicarPistas(c);
       fase = montarFase(c, midias, midiaInt);
       conteudo.appendChild(fase.frag);
+      if (c.borboleta && c.borboleta.src) {
+        // fora do #conteudo (que recorta): solta na página; y > 1 deixa a página mais comprida
+        var b = botaoBorboleta('borboleta-solta', c.borboleta);
+        var bi = el('img');
+        bi.src = c.borboleta.url;
+        bi.alt = '';
+        b.appendChild(bi);
+        b.style.left = c.borboleta.x * 100 + '%';
+        b.style.top = 'calc(' + c.borboleta.y + ' * 100svh)';
+        document.body.appendChild(b);
+      }
     });
     // no celular, focar abre o teclado e esconde a imagem: só foca com mouse
     if (fase.input && window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {

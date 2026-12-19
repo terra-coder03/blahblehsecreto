@@ -36,6 +36,68 @@
     osc.stop(t + (dur || 0.45) + 0.05);
   }
 
+  // som de ocarina: senoide com vibrato e um pouco de sopro no ataque
+  function ocarina(freq, quando, dur) {
+    var ctx = ctxAudio(), t = quando || ctx.currentTime;
+    dur = dur || 0.5;
+    var osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    var lfo = ctx.createOscillator(), prof = ctx.createGain();
+    lfo.frequency.value = 5.5;
+    prof.gain.setValueAtTime(0, t);
+    prof.gain.linearRampToValueAtTime(freq * 0.012, t + 0.25); // vibrato entra devagar
+    lfo.connect(prof).connect(osc.frequency);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.3, t + 0.04);
+    g.gain.setValueAtTime(0.3, t + dur * 0.75);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(ctx.destination);
+    var ruido = ctx.createBufferSource(), rb = ctx.createBuffer(1, ctx.sampleRate * 0.08, ctx.sampleRate);
+    var dados = rb.getChannelData(0);
+    for (var i = 0; i < dados.length; i++) dados[i] = (Math.random() * 2 - 1) * (1 - i / dados.length);
+    ruido.buffer = rb;
+    var filtro = ctx.createBiquadFilter(), gr = ctx.createGain();
+    filtro.type = 'bandpass';
+    filtro.frequency.value = freq * 2;
+    gr.gain.value = 0.05;
+    ruido.connect(filtro).connect(gr).connect(ctx.destination);
+    [osc, lfo, ruido].forEach(function (n) { n.start(t); n.stop(t + dur + 0.05); });
+  }
+
+  // toca [freq, tempos] em sequência; devolve quanto tempo leva (ms)
+  function melodia(notas, batida) {
+    var ctx = ctxAudio(), t = ctx.currentTime + 0.05;
+    notas.forEach(function (n) {
+      ocarina(n[0], t, n[1] * batida * 0.95);
+      t += n[1] * batida;
+    });
+    return (t - ctx.currentTime) * 1000;
+  }
+
+  function tom(freq, dur, tipo, atraso, vol) {
+    var ctx = ctxAudio(), t = ctx.currentTime + (atraso || 0);
+    var osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = tipo || 'sine';
+    osc.frequency.setValueAtTime(freq[0] || freq, t);
+    if (freq[1]) osc.frequency.exponentialRampToValueAtTime(freq[1], t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.2, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+  var EFEITOS = {
+    bip: function () { tom(1180, 0.12, 'triangle'); },
+    doh: function () { tom([392, 330], 0.25, 'square', 0, 0.08); tom([330, 220], 0.4, 'square', 0.22, 0.08); },
+    alarme: function () { for (var i = 0; i < 3; i++) tom(880, 0.14, 'square', i * 0.28, 0.07); },
+    brilho: function () { [784, 988, 1175, 1568].forEach(function (f, i) { tom(f, 0.3, 'sine', i * 0.07, 0.12); }); },
+    grave: function () { tom([110, 55], 1.6, 'sawtooth', 0, 0.08); },
+    festa: function () { [523, 659, 784, 1047].forEach(function (f, i) { tom(f, 0.12, 'square', i * 0.1, 0.06); }); },
+    geiger: function () { for (var i = 0; i < 14; i++) tom(2000 + Math.random() * 3000, 0.008, 'square', Math.random() * 0.9, 0.25); },
+  };
+
   function tremer(el) {
     el.classList.remove('tremer');
     void el.offsetWidth;
@@ -79,15 +141,18 @@
 
     async function tocar(b) {
       if (ocupado) return;
-      nota(b[2]);
+      ocarina(b[2]);
       casas[tocadas.length].textContent = b[1];
       tocadas.push(b[0]);
       if (tocadas.length < tamanho) return;
       ocupado = true;
       var ok = await api.tentar(tocadas.join(' '), async function () {
+        // acertou: a Song of Healing inteira, e só então ele volta a ser gente
+        var B = 493.88, A = 440, F = 349.23, E = 329.63, D = 293.66;
+        await pausa(melodia([[B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [E, 1], [D, 1], [E, 3]], 0.36));
         raiz.classList.add('curado');
         if (antes && depois) { antes.hidden = true; depois.hidden = false; }
-        await pausa(1600);
+        await pausa(1800);
       });
       if (ok) return;
       tremer(pauta);
@@ -98,10 +163,19 @@
       ocupado = false;
     }
 
-    BOTOES.forEach(function (b) {
+    var instr = imagem(api, 'ocarina', 'ocarina-img');
+    if (instr && cfg.furos) { // botões em cima dos furos da ocarina
+      teclas.className = 'teclas sobre-ocarina';
+      teclas.appendChild(instr);
+    }
+    BOTOES.forEach(function (b, i) {
       var bt = api.el('button', 'tecla tecla-' + b[0], b[1]);
       bt.type = 'button';
       bt.setAttribute('aria-label', b[0] === 'a' ? 'botão A' : b[0]);
+      if (instr && cfg.furos) {
+        bt.style.left = cfg.furos[i][0] * 100 + '%';
+        bt.style.top = cfg.furos[i][1] * 100 + '%';
+      }
       bt.addEventListener('click', function () { tocar(b); });
       teclas.appendChild(bt);
     });
@@ -119,80 +193,217 @@
 
   /* ------------------------------------------------ onduloscópio - */
   // Quanto mais perto do planeta certo, mais alto o som. Tocar nele aproxima.
+  // O céu é maior que a tela: arrasta para olhar em volta. A mira fica no centro (como o
+  // Sinaloscópio); quanto mais perto do alvo, mais alto o som e menos chiado.
   INTERATIVOS.onduloscopio = function (cfg, api) {
+    var W = (cfg.mundo && cfg.mundo.w) || 2.6, H = (cfg.mundo && cfg.mundo.h) || 2.2;
+    var ALCANCE = cfg.alcance || 1.3; // distância (em larguras de tela) em que o som some
     var raiz = api.el('div', 'ondulo');
     var ceu = api.el('div', 'ceu');
+    ceu.tabIndex = 0;
     ceu.setAttribute('role', 'application');
-    ceu.setAttribute('aria-label', 'céu com planetas. arraste para procurar o sinal.');
-    var alvo = null;
+    ceu.setAttribute('aria-label', 'céu com planetas. arraste (ou use as setas) para olhar em volta e procurar o sinal.');
+    var mundo = api.el('div', 'ceu-mundo');
+    mundo.style.width = W * 100 + '%';
+    mundo.style.height = H * 100 + '%';
+    ceu.appendChild(mundo);
+
+    var alvo = null, arrastou = false, quanticas = [];
     (cfg.planetas || []).forEach(function (p) {
       var pl = api.el('button', 'planeta' + (p.classe ? ' ' + p.classe : ''));
       pl.type = 'button';
       pl.style.left = p.x * 100 + '%';
       pl.style.top = p.y * 100 + '%';
-      pl.style.setProperty('--r', p.r);
-      pl.setAttribute('aria-label', 'planeta');
+      pl.style.setProperty('--r', p.r / W); // r é em larguras de tela
+      pl.setAttribute('aria-label', p.nome || 'planeta');
+      var im = p.imagem && api.midia[p.imagem];
+      if (im) { pl.classList.add('com-imagem'); pl.style.backgroundImage = 'url("' + im.url + '")'; }
+      if (p.quantica) quanticas.push({ el: pl, visto: false });
       if (p.alvo) alvo = { el: pl, p: p };
-      ceu.appendChild(pl);
+      else pl.addEventListener('click', function () { if (!arrastou) abrir(p, pl); });
+      mundo.appendChild(pl);
     });
     var borb = imagem(api, 'borboleta', 'ceu-borboleta');
     if (borb && cfg.borboleta) {
       borb.style.left = cfg.borboleta.x * 100 + '%';
       borb.style.top = cfg.borboleta.y * 100 + '%';
-      ceu.appendChild(borb);
+      borb.style.width = 12 / W + '%'; // ~12% da tela, não do céu inteiro
+      if (cfg.coleta) borb.addEventListener('click', function () { if (!arrastou) api.coletar(borb, cfg.coleta.letra, cfg.coleta.pos); });
+      mundo.appendChild(borb);
     }
     var mira = api.el('div', 'mira');
-    mira.hidden = true;
     ceu.appendChild(mira);
     var relogio = api.el('div', 'relogio', '22:00');
     ceu.appendChild(relogio);
+    var cartao = api.el('div', 'ceu-cartao');
+    cartao.hidden = true;
+    ceu.appendChild(cartao);
     var zoom = api.el('div', 'ceu-zoom');
     var gnomos = imagem(api, 'zoom', 'ceu-gnomos');
     if (gnomos) zoom.appendChild(gnomos);
     zoom.hidden = true;
     ceu.appendChild(zoom);
     raiz.appendChild(ceu);
-    var aviso = api.el('p', 'ondulo-aviso', 'toque e arraste pelo céu.');
+    var aviso = api.el('p', 'ondulo-aviso', 'arraste o céu para olhar em volta.');
     raiz.appendChild(aviso);
 
-    // som em loop com ganho controlado (o iPhone ignora audio.volume)
-    var ganho = null, fonte = null, carregando = false;
+    // ---- som: a música em loop + chiado de rádio, os dois por GainNode (o iPhone ignora audio.volume)
+    var ganho = null, chiado = null, fontes = [], carregando = false, sinal = 0;
     async function ligarSom() {
-      if (ganho || carregando || !api.midia.som) return;
+      if (ganho || carregando) return;
       carregando = true;
       var ctx = ctxAudio();
-      var buf = await (await fetch(api.midia.som.url)).arrayBuffer();
-      var dec = await new Promise(function (ok, falha) { ctx.decodeAudioData(buf, ok, falha); });
-      ganho = ctx.createGain();
-      ganho.gain.value = 0;
-      ganho.connect(ctx.destination);
-      fonte = ctx.createBufferSource();
-      fonte.buffer = dec;
-      fonte.loop = true;
-      fonte.connect(ganho);
-      fonte.start();
+      var n = ctx.createBufferSource(), nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      var d = nb.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      n.buffer = nb;
+      n.loop = true;
+      var passa = ctx.createBiquadFilter();
+      passa.type = 'bandpass';
+      passa.frequency.value = 2400;
+      chiado = ctx.createGain();
+      chiado.gain.value = 0;
+      n.connect(passa).connect(chiado).connect(ctx.destination);
+      n.start();
+      fontes.push(n);
+      if (api.midia.som) {
+        var buf = await (await fetch(api.midia.som.url)).arrayBuffer();
+        var dec = await new Promise(function (ok, falha) { ctx.decodeAudioData(buf, ok, falha); });
+        ganho = ctx.createGain();
+        ganho.gain.value = 0;
+        ganho.connect(ctx.destination);
+        var f = ctx.createBufferSource();
+        f.buffer = dec;
+        f.loop = true;
+        f.connect(ganho);
+        f.start();
+        fontes.push(f);
+      }
+      ouvir();
+    }
+    function ouvir() {
+      if (!audio) return;
+      if (ganho) ganho.gain.setTargetAtTime(sinal, audio.currentTime, 0.08);
+      if (chiado) chiado.gain.setTargetAtTime(0.045 * (1 - sinal), audio.currentTime, 0.08);
     }
 
-    function mover(ev) {
+    // ---- arrastar o céu
+    var px = 0, py = 0, iniciado = false, toque = null;
+    function limitar() {
       var r = ceu.getBoundingClientRect();
-      var x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
-      mira.hidden = false;
-      mira.style.left = x * 100 + '%';
-      mira.style.top = y * 100 + '%';
+      px = Math.min(0, Math.max(r.width - r.width * W, px));
+      py = Math.min(0, Math.max(r.height - r.height * H, py));
+      mundo.style.transform = 'translate3d(' + px + 'px,' + py + 'px,0)';
+      // a lua quântica: saiu de vista, muda de lugar (para um ponto fora da tela)
+      quanticas.forEach(function (q) {
+        var b = q.el.getBoundingClientRect();
+        var aVista = b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom;
+        if (q.visto && !aVista) mudarDeLugar(q.el, r);
+        q.visto = aVista;
+      });
       if (!alvo) return;
-      var dx = (x - alvo.p.x) * r.width, dy = (y - alvo.p.y) * r.height;
-      var d = Math.sqrt(dx * dx + dy * dy) / Math.max(r.width, r.height);
-      var v = Math.pow(Math.max(0, 1 - d / 0.7), 2.2);
-      mira.style.setProperty('--sinal', v.toFixed(3));
-      if (ganho) ganho.gain.setTargetAtTime(v, audio.currentTime, 0.08);
+      // centro da tela, em coordenadas do mundo; distância medida em larguras de tela
+      var cx = (r.width / 2 - px) / r.width, cy = (r.height / 2 - py) / r.width;
+      var dx = cx - alvo.p.x * W, dy = cy - alvo.p.y * H * r.height / r.width;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      sinal = Math.pow(Math.max(0, 1 - dist / ALCANCE), 2.2);
+      mira.style.setProperty('--sinal', sinal.toFixed(3));
+      ouvir();
     }
+    function mudarDeLugar(el, r) { // para um ponto do céu fora da tela
+      for (var n = 0; n < 20; n++) {
+        var nx = 0.08 + Math.random() * 0.84, ny = 0.08 + Math.random() * 0.84;
+        var sx = nx * r.width * W + px, sy = ny * r.height * H + py; // onde cairia na tela
+        if (sx < -r.width * 0.2 || sx > r.width * 1.2 || sy < -r.height * 0.2 || sy > r.height * 1.2) break;
+      }
+      el.style.left = nx * 100 + '%';
+      el.style.top = ny * 100 + '%';
+    }
+
+    function comecar() {
+      if (iniciado) return;
+      var r = ceu.getBoundingClientRect();
+      if (!r.width) return;
+      iniciado = true;
+      px = -(r.width * W - r.width) / 2; // começa no meio do céu
+      py = -(r.height * H - r.height) / 2;
+      limitar();
+    }
+    requestAnimationFrame(comecar);
     ceu.addEventListener('pointerdown', function (ev) {
+      comecar();
       ligarSom();
       aviso.style.visibility = 'hidden'; // sem pular o layout
-      mover(ev);
+      toque = { x: ev.clientX, y: ev.clientY, px: px, py: py };
+      arrastou = false;
     });
-    ceu.addEventListener('pointermove', mover);
+    ceu.addEventListener('pointermove', function (ev) {
+      if (!toque) return;
+      var dx = ev.clientX - toque.x, dy = ev.clientY - toque.y;
+      if (Math.abs(dx) + Math.abs(dy) > 6) arrastou = true;
+      px = toque.px + dx;
+      py = toque.py + dy;
+      limitar();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
+      ceu.addEventListener(t, function () { toque = null; });
+    });
+    ceu.addEventListener('keydown', function (ev) {
+      var passo = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[ev.key];
+      if (!passo) return;
+      ev.preventDefault();
+      comecar();
+      ligarSom();
+      px += passo[0];
+      py += passo[1];
+      limitar();
+    });
+
+    // ---- planetas
+    // easter eggs: cada planeta faz uma coisa com o céu
+    var efeito = api.el('div', 'ceu-efeito');
+    ceu.insertBefore(efeito, mira);
+    var fimEfeito = null;
+    function easterEgg(p, pl) {
+      if (api.calmo) return;
+      clearTimeout(fimEfeito);
+      efeito.className = 'ceu-efeito';
+      ceu.classList.remove('ef-pipboy');
+      void efeito.offsetWidth; // reinicia a animação se tocar de novo
+      if (p.som === 'brilho') { // a lua: some enquanto ela olha
+        pl.classList.add('ef-some');
+        fimEfeito = setTimeout(function () {
+          mudarDeLugar(pl, ceu.getBoundingClientRect());
+          pl.classList.remove('ef-some');
+        }, 1300);
+        return;
+      }
+      if (p.som === 'doh') { // fica amarelo
+        pl.classList.add('ef-amarelo');
+        setTimeout(function () { pl.classList.remove('ef-amarelo'); }, 2600);
+        return;
+      }
+      if (p.som === 'geiger') ceu.classList.add('ef-pipboy');
+      efeito.classList.add('ef-' + p.som); // alarme: vermelho; grave: luzes no escuro; festa: arco-íris
+      fimEfeito = setTimeout(function () {
+        efeito.className = 'ceu-efeito';
+        ceu.classList.remove('ef-pipboy');
+      }, 3000);
+    }
+
+    function abrir(p, pl) {
+      (EFEITOS[p.som] || EFEITOS.bip)();
+      easterEgg(p, pl);
+      if (!p.nome && !p.texto) return;
+      cartao.textContent = '';
+      if (p.nome) cartao.appendChild(api.el('p', 'ceu-cartao-nome', p.nome));
+      if (p.texto) cartao.appendChild(api.el('p', null, p.texto));
+      cartao.hidden = false;
+    }
+    cartao.addEventListener('click', function (ev) { ev.stopPropagation(); cartao.hidden = true; });
     if (alvo) alvo.el.addEventListener('click', function () {
+      if (arrastou) return;
+      EFEITOS.bip();
       zoom.hidden = false;
       ceu.classList.add('perto');
     });
@@ -211,7 +422,7 @@
 
     api.aoSair(function () {
       clearInterval(tic);
-      if (fonte) { try { fonte.stop(); } catch (_) {} }
+      fontes.forEach(function (f) { try { f.stop(); } catch (_) {} });
     });
     return raiz;
   };
@@ -223,6 +434,7 @@
     var LARGURA = 12;
     var raiz = api.el('div', 'terminal');
     var borb = imagem(api, 'borboleta', 'terminal-borboleta');
+    if (borb && cfg.coleta) borb.addEventListener('click', function () { api.coletar(borb, cfg.coleta.letra, cfg.coleta.pos); });
     if (borb) raiz.appendChild(borb);
     var topo = api.el('div', 'terminal-topo');
     raiz.appendChild(topo);
@@ -248,7 +460,7 @@
     }
 
     function montar() {
-      tentativas = 4;
+      tentativas = cfg.tentativas || 4;
       bloqueado = false;
       corpo.textContent = '';
       log.textContent = '';
@@ -324,7 +536,15 @@
     raiz.appendChild(ver);
     raiz.appendChild(revelado);
 
-    var feitas = [], mostrando = false, timers = [];
+    // rodadas como no Genius: mostra as primeiras N cores, ela repete, N cresce até a sequência inteira
+    var comeco = Math.min(cfg.comeco || 3, seq.length);
+    var rodada = comeco, feitas = [], mostrando = false, timers = [];
+    var placar = api.el('p', 'controle-placar');
+    placar.setAttribute('aria-live', 'polite');
+    raiz.insertBefore(placar, revelado);
+    function contar() {
+      placar.textContent = 'rodada ' + (rodada - comeco + 1) + ' de ' + (seq.length - comeco + 1);
+    }
 
     async function acender(k, ms) {
       mapa[k].classList.add('aceso');
@@ -332,28 +552,37 @@
       await pausa(ms);
       mapa[k].classList.remove('aceso');
     }
-    ver.addEventListener('click', async function () {
+    async function mostrar() {
       if (mostrando) return;
       mostrando = true;
       feitas = [];
-      for (var i = 0; i < seq.length; i++) {
-        await acender(seq[i], 420);
-        await pausa(180);
+      contar();
+      var ms = Math.max(240, 460 - (rodada - comeco) * 40); // cada rodada um pouco mais rápida
+      for (var i = 0; i < rodada; i++) {
+        await acender(seq[i], ms);
+        await pausa(150);
       }
       mostrando = false;
-    });
+    }
+    ver.addEventListener('click', mostrar);
 
-    function apertar(k) {
+    async function apertar(k) {
       if (mostrando || !revelado.hidden) return;
       acender(k, 200);
       feitas.push(k);
       if (feitas[feitas.length - 1] !== seq[feitas.length - 1]) {
         feitas = [];
+        rodada = comeco; // errou: volta para a primeira rodada
         tremer(botoes);
         api.errar();
+        placar.textContent = 'de novo, do começo.';
         return;
       }
-      if (feitas.length === seq.length) revelar();
+      if (feitas.length < rodada) return;
+      if (rodada === seq.length) { placar.textContent = ''; return revelar(); }
+      rodada++;
+      await pausa(700);
+      mostrar();
     }
 
     function revelar() {
@@ -416,6 +645,7 @@
         var b = imagem(api, 'borboleta', 'escolha-borboleta');
         if (b) raiz.appendChild(b);
         raiz.appendChild(api.el('p', 'escolha-aviso', cfg.aviso));
+        api.consequencia();
         await api.esperar(2400);
         api.revelar();
       });
@@ -426,39 +656,27 @@
   };
 
   /* ------------------------------------------------ atenção ------ */
-  // A pergunta só aparece depois de N segundos seguidos com a aba visível; sair da aba zera.
+  // Um relógio de N segundos correndo é a pista; a pergunta já está na página.
   INTERATIVOS.atencao = function (cfg, api) {
     var raiz = api.el('div', 'atencao');
     var img = imagem(api, 'imagem', 'atencao-img');
     if (img) raiz.appendChild(img);
     raiz.appendChild(api.el('p', 'atencao-texto', cfg.texto));
-    var pergunta = api.el('p', 'atencao-pergunta', cfg.pergunta);
-    pergunta.hidden = true;
-    pergunta.setAttribute('aria-live', 'polite');
-    raiz.appendChild(pergunta);
-    var total = (cfg.segundos || 360) * 1000;
-    var visto = 0;
-    var ultimo = Date.now();
-    function mudou() {
-      if (document.visibilityState !== 'visible') visto = 0;
-      ultimo = Date.now();
-    }
+    var relogio = api.el('p', 'atencao-relogio');
+    relogio.setAttribute('aria-hidden', 'true');
+    raiz.appendChild(relogio);
+    raiz.appendChild(api.el('p', 'atencao-pergunta', cfg.pergunta));
+    var total = cfg.segundos || 360, inicio = Date.now();
     function tique() {
-      var agora = Date.now();
-      if (document.visibilityState === 'visible') visto += agora - ultimo;
-      else visto = 0;
-      ultimo = agora;
-      if (visto < total) return;
+      var resta = Math.max(0, total - Math.floor((Date.now() - inicio) / 1000));
+      relogio.textContent = Math.floor(resta / 60) + ':' + String(resta % 60).padStart(2, '0');
+      if (resta) return;
       clearInterval(id);
-      pergunta.hidden = false;
-      api.revelar();
+      if (cfg.fim) relogio.textContent = cfg.fim;
     }
+    tique();
     var id = setInterval(tique, 1000);
-    document.addEventListener('visibilitychange', mudou);
-    api.aoSair(function () {
-      clearInterval(id);
-      document.removeEventListener('visibilitychange', mudou);
-    });
+    api.aoSair(function () { clearInterval(id); });
     return raiz;
   };
 
