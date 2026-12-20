@@ -10,7 +10,7 @@
   <meta name="referrer" content="no-referrer">
   <title>…</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/estilo.css?v=6521e404238e">
+  <link rel="stylesheet" href="css/estilo.css?v=f5a9d93ed433">
 </head>
 <body>
   <!-- você está olhando no lugar certo. só que cedo demais. -->
@@ -22,9 +22,23 @@
 
   <noscript><p class="aviso">ative o javascript.</p></noscript>
 
-  <script src="js/normalizar.js?v=6521e404238e"></script>
-  <script src="fases.js?v=6521e404238e"></script>
-  <script src="js/interativos.js?v=6521e404238e"></script>
-  <script src="js/app.js?v=6521e404238e"></script>
+  <!-- o celular pode guardar este HTML por 10 min: a versão certa vem sempre do versao.json -->
+  <script data-v="f5a9d93ed433">
+    (function (padrao) {
+      function carregar(v) {
+        var css = document.querySelector('link[rel=stylesheet]');
+        if (css) css.href = 'css/estilo.css' + '?v' + '=' + v; // separado: o build não mexe nesta linha
+        ['js/normalizar.js', 'fases.js', 'js/interativos.js', 'js/app.js'].forEach(function (s) {
+          var e = document.createElement('script');
+          e.src = s + '?v=' + v;
+          e.async = false; // mantém a ordem
+          document.body.appendChild(e);
+        });
+      }
+      fetch('versao.json?' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { carregar(j.v); }, function () { carregar(padrao); });
+    })(document.currentScript.dataset.v);
+  </script>
 </body>
 </html>
