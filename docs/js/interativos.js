@@ -143,13 +143,39 @@
     }
     raiz.appendChild(pauta);
 
+    // os sons de verdade (um arquivo por botão); sem eles, a ocarina sintetizada
+    var amostras = {};
+    BOTOES.forEach(async function (b) {
+      var m = api.midia['nota-' + b[0]];
+      if (!m) return;
+      try { amostras[b[0]] = await ctxAudio().decodeAudioData(await (await fetch(m.url)).arrayBuffer()); } catch (e) { /* fica a sintetizada */ }
+    });
+    function soar(b) {
+      if (!amostras[b[0]]) return ocarina(b[2]);
+      var ctx = ctxAudio(), src = ctx.createBufferSource();
+      src.buffer = amostras[b[0]];
+      src.connect(ctx.destination);
+      src.start();
+    }
+    function cancao() { // a Song of Healing gravada; sem ela, a sintetizada
+      var m = api.midia.cancao;
+      var B = 493.88, A = 440, F = 349.23, E = 329.63, D = 293.66;
+      if (!m) return pausa(melodia([[B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [E, 1], [D, 1], [E, 3]], 0.36));
+      return new Promise(function (fim) {
+        var som = new Audio(m.url);
+        som.addEventListener('ended', fim);
+        som.addEventListener('error', fim);
+        som.play().catch(fim);
+        setTimeout(fim, 9000); // nunca trava a fase
+      });
+    }
 
     var teclas = api.el('div', 'teclas');
     var tocadas = [], ocupado = false;
 
     async function tocar(b) {
       if (ocupado) return;
-      ocarina(b[2]);
+      soar(b);
       var casa = casas[tocadas.length];
       if (fundo && botaoC) {
         var n = api.el('img', 'nota nota-' + b[0]);
@@ -163,8 +189,7 @@
       ocupado = true;
       var ok = await api.tentar(tocadas.join(' '), async function () {
         // acertou: a Song of Healing inteira, e só então ele volta a ser gente
-        var B = 493.88, A = 440, F = 349.23, E = 329.63, D = 293.66;
-        await pausa(melodia([[B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [E, 1], [D, 1], [E, 3]], 0.36));
+        await cancao();
         raiz.classList.add('curado');
         if (antes && depois) { antes.hidden = true; depois.hidden = false; }
         await pausa(1800);
