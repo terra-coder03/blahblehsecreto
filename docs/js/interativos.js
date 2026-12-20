@@ -66,10 +66,10 @@
   }
 
   // toca [freq, tempos] em sequência; devolve quanto tempo leva (ms)
-  function melodia(notas, batida, tocador) {
+  function melodia(notas, batida) {
     var ctx = ctxAudio(), t = ctx.currentTime + 0.05;
     notas.forEach(function (n) {
-      (tocador || ocarina)(n[0], t, n[1] * batida * 0.95);
+      ocarina(n[0], t, n[1] * batida * 0.95);
       t += n[1] * batida;
     });
     return (t - ctx.currentTime) * 1000;
@@ -143,34 +143,13 @@
     }
     raiz.appendChild(pauta);
 
-    // os sons de verdade (um arquivo por botão); sem eles, a ocarina sintetizada
-    var amostras = {};
-    BOTOES.forEach(async function (b) {
-      var m = api.midia['nota-' + b[0]];
-      if (!m) return;
-      try { amostras[b[0]] = await ctxAudio().decodeAudioData(await (await fetch(m.url)).arrayBuffer()); } catch (e) { /* fica a sintetizada */ }
-    });
-    function soar(freq, quando, dur) {
-      var perto = null; // a gravação mais próxima, afinada para a nota pedida
-      BOTOES.forEach(function (b) {
-        if (amostras[b[0]] && (!perto || Math.abs(Math.log(b[2] / freq)) < Math.abs(Math.log(perto[2] / freq)))) perto = b;
-      });
-      if (!perto) return ocarina(freq, quando, dur);
-      var ctx = ctxAudio(), t = quando || ctx.currentTime;
-      var src = ctx.createBufferSource();
-      src.buffer = amostras[perto[0]];
-      src.playbackRate.value = freq / perto[2];
-      src.connect(ctx.destination);
-      src.start(t);
-      if (dur) src.stop(t + dur + 0.12);
-    }
 
     var teclas = api.el('div', 'teclas');
     var tocadas = [], ocupado = false;
 
     async function tocar(b) {
       if (ocupado) return;
-      soar(b[2]);
+      ocarina(b[2]);
       var casa = casas[tocadas.length];
       if (fundo && botaoC) {
         var n = api.el('img', 'nota nota-' + b[0]);
@@ -185,7 +164,7 @@
       var ok = await api.tentar(tocadas.join(' '), async function () {
         // acertou: a Song of Healing inteira, e só então ele volta a ser gente
         var B = 493.88, A = 440, F = 349.23, E = 329.63, D = 293.66;
-        await pausa(melodia([[B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [E, 1], [D, 1], [E, 3]], 0.36, soar));
+        await pausa(melodia([[B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [E, 1], [D, 1], [E, 3]], 0.36));
         raiz.classList.add('curado');
         if (antes && depois) { antes.hidden = true; depois.hidden = false; }
         await pausa(1800);
@@ -205,7 +184,13 @@
       teclas.appendChild(instr);
     }
     BOTOES.forEach(function (b, i) {
-      var bt = api.el('button', 'tecla tecla-' + b[0], b[1]);
+      var bt = api.el('button', 'tecla tecla-' + b[0], botaoC ? '' : b[1]);
+      if (botaoC) { // o botão C amarelo do jogo, girado para a seta
+        var ic = api.el('img', 'nota nota-' + b[0]);
+        ic.src = botaoC;
+        ic.alt = '';
+        bt.appendChild(ic);
+      }
       bt.type = 'button';
       bt.setAttribute('aria-label', b[0]);
       if (instr && cfg.furos) {
@@ -602,32 +587,12 @@
     return raiz;
   };
 
-  /* ------------------------------------------------ escolha ------ */
-  // Tirar uma foto ou rebobinar: a escolha fica salva; o resto da página só aparece depois.
-  INTERATIVOS.escolha = function (cfg, api) {
-    var CHAVE = 'enigma-escolha';
-    var raiz = api.el('div', 'escolha');
-    var feita = null;
-    try { feita = localStorage.getItem(CHAVE); } catch (e) { /* modo privado: segue sem salvar */ }
-    if (feita) { api.revelar(); return raiz; }
-    var opcoes = api.el('div', 'escolha-opcoes');
-    cfg.opcoes.forEach(function (o) {
-      var bt = api.el('button', 'escolha-botao', o);
-      bt.type = 'button';
-      bt.addEventListener('click', async function () {
-        try { localStorage.setItem(CHAVE, o); } catch (e) { /* idem */ }
-        opcoes.remove();
-        var b = imagem(api, 'borboleta', 'escolha-borboleta');
-        if (b) raiz.appendChild(b);
-        raiz.appendChild(api.el('p', 'escolha-aviso', cfg.aviso));
-        api.consequencia();
-        await api.esperar(2400);
-        api.revelar();
-      });
-      opcoes.appendChild(bt);
-    });
-    raiz.appendChild(opcoes);
-    return raiz;
+  /* ------------------------------------------------ rewind ------ */
+  // Chegar ao #18 libera, daqui em diante, o voltar/avançar entre as fases (fica salvo no navegador).
+  INTERATIVOS.rewind = function (cfg, api) {
+    try { localStorage.setItem('enigma-escolha', '1'); } catch (e) { /* modo privado: só nesta visita */ }
+    api.revelar();
+    return api.el('div', 'rewind');
   };
 
   /* ------------------------------------------------ atenção ------ */
@@ -640,7 +605,7 @@
     var relogio = api.el('p', 'atencao-relogio');
     relogio.setAttribute('aria-hidden', 'true');
     raiz.appendChild(relogio);
-    raiz.appendChild(api.el('p', 'atencao-pergunta', cfg.pergunta));
+    if (cfg.pergunta) raiz.appendChild(api.el('p', 'atencao-pergunta', cfg.pergunta));
     var total = cfg.segundos || 360, inicio = Date.now();
     function tique() {
       var resta = Math.max(0, total - Math.floor((Date.now() - inicio) / 1000));

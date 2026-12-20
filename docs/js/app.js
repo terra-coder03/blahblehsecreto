@@ -180,7 +180,7 @@
     var liberado = false;
     function revelar() {
       liberado = true;
-      desenharTempo(c); // a escolha do #18 acabou de liberar o voltar/avançar
+      desenharTempo(c); // chegar ao #18 libera o voltar/avançar
       travados.forEach(function (n) { n.hidden = false; });
       if (travados.indexOf(form) >= 0 && window.matchMedia('(pointer: fine)').matches) input.focus();
     }
@@ -194,7 +194,6 @@
         aoSair: function (fn) { saidas.push(fn); },
         revelar: revelar,
         coletar: coletar, // (elemento, letra, posição): a borboleta de dentro da mecânica
-        consequencia: tocarConsequencia,
         // antes: animação opcional entre o acerto e a troca de página
         tentar: async function (bruta, antes) {
           var r = normalizar(bruta);
@@ -446,7 +445,7 @@
     caixa.appendChild(bt);
     return caixa;
   }
-  /* ---------- voltar/avançar no tempo: depois da escolha do #18 ---------- */
+  /* ---------- voltar/avançar no tempo: depois de chegar ao #18 ---------- */
 
   var CAMINHO = 'enigma-caminho', ESCOLHA = 'enigma-escolha';
   var tempo = null;
@@ -487,7 +486,7 @@
     document.body.appendChild(tempo);
   }
 
-  // ?reset: apaga as letras, a escolha do #18 e o caminho (para testar de novo)
+  // ?reset: apaga as letras, o #18 visitado e o caminho (para testar de novo)
   if (/[?&]reset\b/.test(location.search)) {
     try { [LETRAS, ESCOLHA, CAMINHO].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* nada a apagar */ }
     history.replaceState(null, '', location.pathname + location.hash);
@@ -514,7 +513,7 @@
     var midias = c.tipo === 'fase' ? await prepararMidia(c.midia || [], lido.chave, !!c.icone || !!c.pecas) : [];
     for (var d of c.dica || []) if (typeof d === 'object') d.url = await urlDaMidia(d, lido.chave);
     if (c.borboleta && c.borboleta.src) c.borboleta.url = await urlDaMidia(c.borboleta, lido.chave);
-    naFaseDaFaixa = !!(c.interativo && c.interativo.tipo === 'escolha');
+    naFaseDaFaixa = !!(c.interativo && c.interativo.tipo === 'rewind');
     if (c.borboleta && c.borboleta.imagem && midias[0]) midias[0] = comBorboleta(midias[0], c.borboleta);
     var midiaInt = {};
     var mi = (c.interativo && c.interativo.midia) || {};

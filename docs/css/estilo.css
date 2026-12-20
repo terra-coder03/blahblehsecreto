@@ -499,6 +499,8 @@ a:focus-visible { outline: 1px solid var(--claro); outline-offset: 3px; }
   font-size: 0.85em;
 }
 .sobre-ocarina .tecla:hover { color: var(--claro); border-color: transparent; }
+.sobre-ocarina .tecla .nota { width: 82%; margin: auto; }
+.sobre-ocarina .tecla:has(.nota) { padding: 0; display: grid; place-items: center; }
 .sobre-ocarina .tecla:active { transform: scale(0.85); color: var(--branco); }
 
 /* ---------- onduloscópio ---------- */
@@ -733,26 +735,8 @@ a:focus-visible { outline: 1px solid var(--claro); outline-offset: 3px; }
 @keyframes rolar { to { transform: rotate(360deg); } }
 .d20-msg { min-height: 1.75em; color: var(--claro); }
 
-/* ---------- escolha e atenção ---------- */
+/* ---------- atenção ---------- */
 
-.escolha { display: flex; flex-direction: column; align-items: center; gap: 0.9rem; }
-.escolha:empty { display: none; }
-.escolha-opcoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
-.escolha-botao {
-  min-height: 2.75rem;
-  padding: 0 1.1rem;
-  background: none;
-  border: 1px solid var(--linha);
-  color: var(--claro);
-  font: inherit;
-  cursor: pointer;
-  transition: border-color var(--fecha) ease, color var(--fecha) ease;
-}
-.escolha-botao:hover { border-color: var(--linha-foco); color: var(--branco); }
-.escolha-botao:active { transform: scale(0.97); }
-.escolha-botao:focus-visible { outline: 1px solid var(--claro); outline-offset: 3px; }
-.escolha-borboleta { width: 3rem; height: auto; animation: abre-dica var(--abre) cubic-bezier(.2, .7, .2, 1); }
-.escolha-aviso { color: var(--claro); animation: abre-dica var(--abre) cubic-bezier(.2, .7, .2, 1); }
 
 .atencao { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
 .atencao-img { max-width: 100%; max-height: 30vh; max-height: 30dvh; height: auto; }
@@ -762,8 +746,7 @@ a:focus-visible { outline: 1px solid var(--claro); outline-offset: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
   .d20-dado.rolando, .ceu-zoom, .ceu-cartao, .ceu-efeito, .letra-revelada { animation: none; }
-  .escolha-borboleta, .escolha-aviso { animation: none; }
-  #conteudo, .codigo span, .final-msg { transition: none; }
+    #conteudo, .codigo span, .final-msg { transition: none; }
   .tremer { animation-duration: 0.2s; }
   .pulso, .dialogo-dica[open] { animation: none; }
   .carregando::after { animation: none; }
