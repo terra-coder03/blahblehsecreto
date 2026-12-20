@@ -457,6 +457,13 @@ a:focus-visible { outline: 1px solid var(--claro); outline-offset: 3px; }
   place-items: center;
   color: var(--claro);
 }
+.pauta-oot { position: relative; display: block; width: min(100%, 26rem); }
+.pauta-fundo { display: block; width: 100%; height: auto; }
+.pauta-oot .casa { position: absolute; top: 50%; width: 9%; height: auto; border: 0; translate: -50% -50%; display: block; }
+.nota { display: block; width: 100%; height: auto; }
+.nota-cima { rotate: 180deg; }
+.nota-esquerda { rotate: 90deg; }
+.nota-direita { rotate: -90deg; }
 .teclas {
   display: grid;
   grid-template-columns: repeat(3, 2.75rem);

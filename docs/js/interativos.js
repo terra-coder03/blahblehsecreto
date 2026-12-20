@@ -66,10 +66,10 @@
   }
 
   // toca [freq, tempos] em sequência; devolve quanto tempo leva (ms)
-  function melodia(notas, batida) {
+  function melodia(notas, batida, tocador) {
     var ctx = ctxAudio(), t = ctx.currentTime + 0.05;
     notas.forEach(function (n) {
-      ocarina(n[0], t, n[1] * batida * 0.95);
+      (tocador || ocarina)(n[0], t, n[1] * batida * 0.95);
       t += n[1] * batida;
     });
     return (t - ctx.currentTime) * 1000;
@@ -132,24 +132,60 @@
 
     var pauta = api.el('div', 'pauta');
     pauta.setAttribute('aria-live', 'polite');
+    var fundo = cfg.pauta && imagem(api, 'pauta', 'pauta-fundo');
+    var botaoC = api.midia.botao && api.midia.botao.url;
+    if (fundo) { pauta.className = 'pauta pauta-oot'; pauta.appendChild(fundo); } // a pauta do jogo
     var casas = [];
-    for (var i = 0; i < tamanho; i++) casas.push(pauta.appendChild(api.el('span', 'casa')));
+    for (var i = 0; i < tamanho; i++) {
+      var casa = pauta.appendChild(api.el('span', 'casa'));
+      if (fundo) casa.style.left = (cfg.pauta.x[0] + (cfg.pauta.x[1] - cfg.pauta.x[0]) * i / (tamanho - 1)) * 100 + '%';
+      casas.push(casa);
+    }
     raiz.appendChild(pauta);
+
+    // os sons de verdade (um arquivo por botão); sem eles, a ocarina sintetizada
+    var amostras = {};
+    BOTOES.forEach(async function (b) {
+      var m = api.midia['nota-' + b[0]];
+      if (!m) return;
+      try { amostras[b[0]] = await ctxAudio().decodeAudioData(await (await fetch(m.url)).arrayBuffer()); } catch (e) { /* fica a sintetizada */ }
+    });
+    function soar(freq, quando, dur) {
+      var perto = null; // a gravação mais próxima, afinada para a nota pedida
+      BOTOES.forEach(function (b) {
+        if (amostras[b[0]] && (!perto || Math.abs(Math.log(b[2] / freq)) < Math.abs(Math.log(perto[2] / freq)))) perto = b;
+      });
+      if (!perto) return ocarina(freq, quando, dur);
+      var ctx = ctxAudio(), t = quando || ctx.currentTime;
+      var src = ctx.createBufferSource();
+      src.buffer = amostras[perto[0]];
+      src.playbackRate.value = freq / perto[2];
+      src.connect(ctx.destination);
+      src.start(t);
+      if (dur) src.stop(t + dur + 0.12);
+    }
 
     var teclas = api.el('div', 'teclas');
     var tocadas = [], ocupado = false;
 
     async function tocar(b) {
       if (ocupado) return;
-      ocarina(b[2]);
-      casas[tocadas.length].textContent = b[1];
+      soar(b[2]);
+      var casa = casas[tocadas.length];
+      if (fundo && botaoC) {
+        var n = api.el('img', 'nota nota-' + b[0]);
+        n.src = botaoC;
+        n.alt = b[1];
+        casa.style.top = cfg.pauta.linhas[b[0]] * 100 + '%';
+        casa.appendChild(n);
+      } else casa.textContent = b[1];
       tocadas.push(b[0]);
       if (tocadas.length < tamanho) return;
       ocupado = true;
       var ok = await api.tentar(tocadas.join(' '), async function () {
         // acertou: a Song of Healing inteira, e só então ele volta a ser gente
         var B = 493.88, A = 440, F = 349.23, E = 329.63, D = 293.66;
-        await pausa(melodia([[B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [E, 1], [D, 1], [E, 3]], 0.36));
+        await pausa(melodia([[B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [F, 2], [B, 1], [A, 1], [E, 1], [D, 1], [E, 3]], 0.36, soar));
         raiz.classList.add('curado');
         if (antes && depois) { antes.hidden = true; depois.hidden = false; }
         await pausa(1800);
@@ -181,7 +217,7 @@
     });
     raiz.appendChild(teclas);
 
-    var MAPA = { ArrowUp: 0, ArrowLeft: 1, ArrowRight: 2, ArrowDown: 3, a: 4, A: 4 };
+    var MAPA = { ArrowUp: 0, ArrowLeft: 1, ArrowRight: 2, ArrowDown: 3 };
     function teclado(ev) {
       if (ev.target && ev.target.tagName === 'INPUT') return;
       if (ev.key in MAPA) { ev.preventDefault(); tocar(BOTOES[MAPA[ev.key]]); }
