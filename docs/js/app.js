@@ -508,6 +508,7 @@
 
   async function mostrar(lido) {
     var c = lido.c;
+    if (c.endereco) history.replaceState(null, '', new URL(c.endereco, BASE) + location.hash); // ex.: a chave da garrafa na URL
     var antigas = urlsAtuais;
     urlsAtuais = [];
     var midias = c.tipo === 'fase' ? await prepararMidia(c.midia || [], lido.chave, !!c.icone || !!c.pecas) : [];

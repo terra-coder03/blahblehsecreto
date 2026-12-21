@@ -645,5 +645,144 @@
     return raiz;
   };
 
+  /* ---------- regras: empurrar palavras para mudar as regras (inspirado em Baba Is You) ---------- */
+  // a legenda do mapa (palavras e objetos) vem do conteúdo criptografado: nada dos nomes fica aqui
+  var PROPS = ['you', 'win', 'stop', 'push'];
+  var NOMES = [];
+
+  function regrasLer(cfg) {
+    var ents = [];
+    cfg.mapa.forEach(function (linha, y) {
+      linha.split('').forEach(function (ch, x) {
+        if (cfg.objetos[ch]) ents.push({ obj: cfg.objetos[ch][0], x: x, y: y });
+        else if (cfg.palavras[ch]) ents.push({ palavra: cfg.palavras[ch][0], x: x, y: y });
+      });
+    });
+    return ents;
+  }
+  // as regras ativas: { nome: { you: true, ... } }, lidas na horizontal e na vertical
+  function regrasAtivas(ents) {
+    var em = {};
+    ents.forEach(function (e) { if (e.palavra) em[e.x + ',' + e.y] = e.palavra; });
+    var r = {};
+    ents.forEach(function (e) {
+      if (NOMES.indexOf(e.palavra) < 0) return;
+      [[1, 0], [0, 1]].forEach(function (d) {
+        var p = em[(e.x + 2 * d[0]) + ',' + (e.y + 2 * d[1])];
+        if (em[(e.x + d[0]) + ',' + (e.y + d[1])] === 'is' && PROPS.indexOf(p) >= 0) (r[e.palavra] = r[e.palavra] || {})[p] = true;
+      });
+    });
+    return r;
+  }
+  function tem(regras, e, prop) { return !!(e.obj && regras[e.obj] && regras[e.obj][prop]); }
+  // um passo puro: (estado, direção) -> novo estado
+  function regrasPasso(ents, larg, alt, dx, dy) {
+    ents = ents.map(function (e) { return Object.assign({}, e); });
+    var regras = regrasAtivas(ents);
+    function empurravel(e) { return !!e.palavra || tem(regras, e, 'push'); }
+    function mover(e) {
+      var nx = e.x + dx, ny = e.y + dy;
+      if (nx < 0 || ny < 0 || nx >= larg || ny >= alt) return false;
+      var ali = ents.filter(function (o) { return o.x === nx && o.y === ny; });
+      for (var i = 0; i < ali.length; i++) {
+        if (empurravel(ali[i])) { if (!mover(ali[i])) return false; } else if (tem(regras, ali[i], 'stop')) return false;
+      }
+      e.x = nx; e.y = ny;
+      return true;
+    }
+    ents.filter(function (e) { return tem(regras, e, 'you'); })
+      .sort(function (a, b) { return (b.x - a.x) * dx + (b.y - a.y) * dy; }) // o da frente anda primeiro
+      .forEach(mover);
+    return ents;
+  }
+  function regrasVenceu(ents) {
+    var regras = regrasAtivas(ents);
+    return ents.some(function (v) {
+      return tem(regras, v, 'you') && ents.some(function (w) { return w.x === v.x && w.y === v.y && tem(regras, w, 'win'); });
+    });
+  }
+  INTERATIVOS.regras = function (cfg, api) {
+    var larg = cfg.mapa[0].length, alt = cfg.mapa.length;
+    NOMES = Object.keys(cfg.objetos).map(function (k) { return cfg.objetos[k][0]; });
+    var rotulo = {}, classe = {};
+    Object.keys(cfg.palavras).forEach(function (k) { rotulo[cfg.palavras[k][0]] = cfg.palavras[k][1]; });
+    Object.keys(cfg.objetos).forEach(function (k) { classe[cfg.objetos[k][0]] = cfg.objetos[k][1]; });
+    var inicio = regrasLer(cfg), ents = inicio, historico = [], venceu = false;
+    var raiz = api.el('div', 'regras');
+    var tab = api.el('div', 'regras-tabuleiro');
+    tab.style.setProperty('--colunas', larg);
+    tab.style.aspectRatio = larg + ' / ' + alt;
+    tab.setAttribute('role', 'img');
+    tab.setAttribute('aria-label', 'um tabuleiro com palavras que formam regras');
+    raiz.appendChild(tab);
+    var aviso = api.el('p', 'regras-aviso');
+    aviso.setAttribute('aria-live', 'polite');
+    raiz.appendChild(aviso);
+
+    var pecas = inicio.map(function (e, i) {
+      var d = api.el('div', e.palavra ? 'regras-palavra rp-' + (PROPS.indexOf(e.palavra) >= 0 || e.palavra === 'is' ? e.palavra : 'nome') : 'regras-obj ro-' + classe[e.obj]);
+      if (e.palavra) d.textContent = rotulo[e.palavra];
+      if (classe[e.obj] === 'alvo') d.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.7 1.3 4.6 2.7.9-1.4 2.4-2.7 4.6-2.7 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>';
+      tab.appendChild(d);
+      return d;
+    });
+    function desenhar() {
+      var regras = regrasAtivas(ents);
+      ents.forEach(function (e, i) {
+        pecas[i].style.transform = 'translate(' + (e.x * 100) + '%,' + (e.y * 100) + '%)';
+        pecas[i].classList.toggle('ativa', !!(e.obj && regras[e.obj] && regras[e.obj].you));
+      });
+      var algumVoce = ents.some(function (e) { return tem(regras, e, 'you'); });
+      if (!venceu) aviso.textContent = algumVoce ? '' : 'ninguém é você agora. desfaça ou recomece.';
+    }
+    function andar(dx, dy) {
+      if (venceu) return;
+      var novo = regrasPasso(ents, larg, alt, dx, dy);
+      if (novo.every(function (e, i) { return e.x === ents[i].x && e.y === ents[i].y; })) return;
+      historico.push(ents);
+      ents = novo;
+      if (regrasVenceu(ents)) {
+        venceu = true;
+        raiz.classList.add('venceu');
+        aviso.textContent = cfg.fim.toUpperCase();
+        api.revelar();
+      }
+      desenhar();
+    }
+    function desfazer() { if (!venceu && historico.length) { ents = historico.pop(); desenhar(); } }
+    function recomecar() { if (!venceu && historico.length) { historico.push(ents); ents = inicio; desenhar(); } }
+
+    var teclas = api.el('div', 'teclas regras-teclas');
+    [['cima', '↑', 0, -1], ['esquerda', '←', -1, 0], ['direita', '→', 1, 0], ['baixo', '↓', 0, 1]].forEach(function (b) {
+      var bt = api.el('button', 'tecla tecla-' + b[0], b[1]);
+      bt.type = 'button';
+      bt.setAttribute('aria-label', b[0]);
+      bt.addEventListener('click', function () { andar(b[2], b[3]); });
+      teclas.appendChild(bt);
+    });
+    var linha = api.el('div', 'regras-controles');
+    linha.appendChild(teclas);
+    [['desfazer', desfazer], ['recomeçar', recomecar]].forEach(function (b) {
+      var bt = api.el('button', 'regras-botao', b[0]);
+      bt.type = 'button';
+      bt.addEventListener('click', b[1]);
+      linha.appendChild(bt);
+    });
+    raiz.appendChild(linha);
+
+    var SETAS = { ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, 1] };
+    function tecla(ev) {
+      if (/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return; // digitando a resposta
+      if (SETAS[ev.key]) { ev.preventDefault(); andar(SETAS[ev.key][0], SETAS[ev.key][1]); }
+      else if (ev.key === 'z' || ev.key === 'Z') desfazer();
+      else if (ev.key === 'r' || ev.key === 'R') recomecar();
+    }
+    document.addEventListener('keydown', tecla);
+    api.aoSair(function () { document.removeEventListener('keydown', tecla); });
+    raiz.teste = { passo: regrasPasso, venceu: regrasVenceu, ler: regrasLer }; // para testar no console
+    desenhar();
+    return raiz;
+  };
+
   window.INTERATIVOS = INTERATIVOS;
 })();
