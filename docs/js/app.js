@@ -28,6 +28,7 @@
     frames: ['quadros', '<rect x="3" y="5" width="18" height="14"/><path d="M8 5v14M16 5v14M3 9h2M3 15h2M19 9h2M19 15h2"/>'],
     zoom: ['zoom', '<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M8 10h4M10 8v4"/>'],
     baixar: ['baixar', '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'],
+    trilhos: ['trilhos', '<path d="M3 6h18M3 12h18M3 18h18" stroke-dasharray="1 3"/><path d="M3 6l4 6 4 6 4-6 4-6 2 3"/>'],
   };
 
   /* ---------- cripto ---------- */

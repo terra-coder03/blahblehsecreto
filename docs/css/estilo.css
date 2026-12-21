@@ -806,7 +806,10 @@ a:focus-visible { outline: 1px solid var(--claro); outline-offset: 3px; }
 .ro-alvo { display: grid; place-items: center; }
 .ro-alvo svg { width: 70%; height: 70%; fill: var(--rg-win); }
 .regras-aviso { min-height: 1.6em; color: var(--texto); text-align: center; }
-.regras.venceu .regras-aviso { color: var(--claro); letter-spacing: 0.08em; }
+.regras.venceu .regras-aviso { color: var(--claro); display: flex; flex-direction: column; gap: 0.6rem; }
+.regras-concluido { color: var(--texto); }
+.regras-senha { color: var(--branco); font-size: 1.6em; letter-spacing: 0.08em; }
+.regras.venceu .regras-controles { display: none; }
 .regras-controles { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; justify-content: center; }
 .regras-botao {
   min-height: 2.75rem;

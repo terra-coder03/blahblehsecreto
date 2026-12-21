@@ -651,6 +651,7 @@
   var NOMES = [];
 
   function regrasLer(cfg) {
+    NOMES = Object.keys(cfg.objetos).map(function (k) { return cfg.objetos[k][0]; });
     var ents = [];
     cfg.mapa.forEach(function (linha, y) {
       linha.split('').forEach(function (ch, x) {
@@ -695,15 +696,26 @@
       .forEach(mover);
     return ents;
   }
-  function regrasVenceu(ents) {
+  // vence quem forma a frase (na horizontal ou na vertical) ou quem é YOU e pisa num WIN
+  function regrasVenceu(ents, frase) {
     var regras = regrasAtivas(ents);
+    if (frase) {
+      var em = {};
+      ents.forEach(function (e) { if (e.palavra) em[e.x + ',' + e.y] = e.palavra; });
+      var formou = ents.some(function (e) {
+        return e.palavra === frase[0] && [[1, 0], [0, 1]].some(function (d) {
+          return frase.every(function (w, i) { return em[(e.x + i * d[0]) + ',' + (e.y + i * d[1])] === w; });
+        });
+      });
+      if (formou) return true;
+    }
     return ents.some(function (v) {
       return tem(regras, v, 'you') && ents.some(function (w) { return w.x === v.x && w.y === v.y && tem(regras, w, 'win'); });
     });
   }
+  INTERATIVOS.regrasPuro = { passo: regrasPasso, venceu: regrasVenceu, ler: regrasLer }; // testes (Node)
   INTERATIVOS.regras = function (cfg, api) {
     var larg = cfg.mapa[0].length, alt = cfg.mapa.length;
-    NOMES = Object.keys(cfg.objetos).map(function (k) { return cfg.objetos[k][0]; });
     var rotulo = {}, classe = {};
     Object.keys(cfg.palavras).forEach(function (k) { rotulo[cfg.palavras[k][0]] = cfg.palavras[k][1]; });
     Object.keys(cfg.objetos).forEach(function (k) { classe[cfg.objetos[k][0]] = cfg.objetos[k][1]; });
@@ -741,10 +753,12 @@
       if (novo.every(function (e, i) { return e.x === ents[i].x && e.y === ents[i].y; })) return;
       historico.push(ents);
       ents = novo;
-      if (regrasVenceu(ents)) {
+      if (regrasVenceu(ents, cfg.frase)) {
         venceu = true;
         raiz.classList.add('venceu');
-        aviso.textContent = cfg.fim.toUpperCase();
+        aviso.textContent = '';
+        aviso.appendChild(api.el('span', 'regras-concluido', 'level concluído'));
+        aviso.appendChild(api.el('span', 'regras-senha', cfg.fim.toUpperCase()));
         api.revelar();
       }
       desenhar();
